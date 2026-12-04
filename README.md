@@ -1,5 +1,5 @@
-[Control de Finanzas Personales.html](https://github.com/user-attachments/files/35882325/Control.de.Finanzas.Personales.html)
-# Control-Finanzas<!DOCTYPE html>
+[Control de Finanzas Personales.html](https://github.com/user-attachments/files/35891372/Control.de.Finanzas.Personales.html)
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -147,12 +147,43 @@
     .mov-table tr:hover td { background: rgba(255,255,255,.025); }
     .btn-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.95rem; padding: 2px 5px; border-radius: 6px; }
     .btn-del:hover { color: var(--danger); background: rgba(239,83,80,.1); }
+    .btn-edit { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.9rem; padding: 2px 5px; border-radius: 6px; }
+    .btn-edit:hover { color: var(--accent); background: rgba(108,99,255,.12); }
+    .balance-cell { font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+    .balance-pos { color: var(--success); }
+    .balance-neg { color: var(--danger); }
     .amount-neg { color: var(--danger); font-weight: 600; }
     .amount-pos { color: var(--success); font-weight: 600; }
     .filter-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
     .filter-row select, .filter-row input { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 10px; font-size: 0.82rem; }
     .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; padding: 2px 8px; border-radius: 99px; }
   </style>
+  <!-- MODAL EDITAR MOV -->
+  <style>
+    .modal-edit { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; width: 94%; max-width: 520px; max-height: 90vh; overflow-y: auto; }
+  </style>
+  <div class="modal-overlay" id="modal-edit-mov">
+    <div class="modal-edit">
+      <h3 style="margin-bottom:16px">✏️ Editar Movimiento</h3>
+      <div class="type-toggle" style="margin-bottom:14px">
+        <button id="edit-btn-exp" onclick="setEditType('gasto')">📤 Gasto</button>
+        <button id="edit-btn-inc" onclick="setEditType('ingreso')">📥 Ingreso</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-group"><label>Descripción *</label><input type="text" id="edit-desc"></div>
+        <div class="form-group"><label>Monto (CLP) *</label><input type="number" id="edit-amount" min="0"></div>
+        <div class="form-group"><label>Categoría *</label><select id="edit-cat"></select></div>
+        <div class="form-group"><label>Cuenta</label><select id="edit-account"></select></div>
+        <div class="form-group"><label>Fecha *</label><input type="date" id="edit-date"></div>
+        <div class="form-group"><label>Nota</label><input type="text" id="edit-note"></div>
+      </div>
+      <div class="modal-actions" style="margin-top:18px">
+        <button class="btn-secondary" onclick="closeEditModal()">Cancelar</button>
+        <button class="btn-primary" style="max-width:140px" onclick="saveEditMov()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="tab-gastos" class="tab-content">
     <div class="form-card">
       <div class="section-title" style="margin-bottom:12px">Registrar Movimiento</div>
@@ -708,20 +739,122 @@ function renderMovimientos() {
     if (accF && m.accId !== accF) return false;
     if (search && !m.desc.toLowerCase().includes(search) && !(m.note||'').toLowerCase().includes(search)) return false;
     return true;
-  }).sort((a,b)=>new Date(b.date)-new Date(a.date));
+  }).sort((a,b)=>new Date(b.date)-new Date(a.date) || a.id.localeCompare(b.id));
+
+  // Balance acumulado de CC Richi (a1): calcula desde el inicio de los datos
+  // Ordenar todos los movs de CC Richi por fecha asc para acumular
+  const CC_ID = 'a1';
+  const allCC = movs
+    .filter(m => m.accId === CC_ID)
+    .sort((a,b) => new Date(a.date)-new Date(b.date) || a.id.localeCompare(b.id));
+  const balanceMap = {};
+  let running = 0;
+  allCC.forEach(m => {
+    running += m.type === 'ingreso' ? Number(m.amount) : -Number(m.amount);
+    balanceMap[m.id] = running;
+  });
 
   const totExp = filtered.filter(m=>m.type==='gasto').reduce((s,m)=>s+Number(m.amount),0);
   const totInc = filtered.filter(m=>m.type==='ingreso').reduce((s,m)=>s+Number(m.amount),0);
   const el = document.getElementById('mov-table');
   if (!filtered.length) { el.innerHTML = '<div class="empty-state">Sin movimientos para mostrar.</div>'; return; }
+
+  // Mostrar columna balance sólo si algún mov filtrado es de CC Richi
+  const showBalance = filtered.some(m => m.accId === CC_ID);
+
   el.innerHTML = `<div class="mov-table"><table><thead><tr>
-    <th>Fecha</th><th>Descripción</th><th>Categoría</th><th>Cuenta</th><th>Nota</th><th style="text-align:right">Monto</th><th></th>
+    <th>Fecha</th><th>Descripción</th><th>Categoría</th><th>Cuenta</th><th>Nota</th><th style="text-align:right">Monto</th>${showBalance?'<th style="text-align:right">Saldo CC</th>':''}<th></th>
   </tr></thead><tbody>` + filtered.map(m => {
     const c=getCat(m.catId); const a=getAcc(m.accId);
     const d=new Date(m.date+'T00:00:00').toLocaleDateString('es-CL',{day:'2-digit',month:'2-digit',year:'2-digit'});
     const isInc = m.type==='ingreso';
-    return `<tr><td style="color:var(--muted);font-size:0.8rem">${d}</td><td>${m.desc}</td><td><span class="pill" style="background:${c.color}22;color:${c.color}">${c.emoji} ${c.name}</span></td><td style="font-size:0.8rem;color:var(--muted)">${a.emoji} ${a.name}</td><td style="color:var(--muted);font-size:0.78rem">${m.note||'—'}</td><td style="text-align:right"><span class="${isInc?'amount-pos':'amount-neg'}">${isInc?'+':'-'}${fmt(m.amount)}</span></td><td><button class="btn-del" onclick="confirmDeleteMov('${m.id}','${m.desc.replace(/'/g,"\\'")}')">🗑</button></td></tr>`;
-  }).join('') + `</tbody><tfoot><tr style="border-top:2px solid var(--border)"><td colspan="5" style="padding:10px 12px;font-size:0.8rem;color:var(--muted)">Total filtrado</td><td style="text-align:right;padding:10px 12px">${totInc>0?`<span class="amount-pos" style="font-size:0.8rem;margin-right:8px">+${fmt(totInc)}</span>`:''}${totExp>0?`<span class="amount-neg" style="font-size:0.8rem">-${fmt(totExp)}</span>`:''}</td><td></td></tr></tfoot></table></div>`;
+    const balCell = showBalance
+      ? (m.accId === CC_ID && balanceMap[m.id] !== undefined
+          ? `<td style="text-align:right"><span class="balance-cell ${balanceMap[m.id]>=0?'balance-pos':'balance-neg'}">${fmt(balanceMap[m.id])}</span></td>`
+          : '<td></td>')
+      : '';
+    return `<tr>
+      <td style="color:var(--muted);font-size:0.8rem">${d}</td>
+      <td>${m.desc}</td>
+      <td><span class="pill" style="background:${c.color}22;color:${c.color}">${c.emoji} ${c.name}</span></td>
+      <td style="font-size:0.8rem;color:var(--muted)">${a.emoji} ${a.name}</td>
+      <td style="color:var(--muted);font-size:0.78rem">${m.note||'—'}</td>
+      <td style="text-align:right"><span class="${isInc?'amount-pos':'amount-neg'}">${isInc?'+':'-'}${fmt(m.amount)}</span></td>
+      ${balCell}
+      <td style="display:flex;gap:2px">
+        <button class="btn-edit" onclick="openEditMov('${m.id}')">✏️</button>
+        <button class="btn-del" onclick="confirmDeleteMov('${m.id}','${m.desc.replace(/'/g,"\\'")}')">🗑</button>
+      </td>
+    </tr>`;
+  }).join('') + `</tbody><tfoot><tr style="border-top:2px solid var(--border)">
+    <td colspan="${showBalance?6:5}" style="padding:10px 12px;font-size:0.8rem;color:var(--muted)">Total filtrado</td>
+    <td style="text-align:right;padding:10px 12px">${totInc>0?`<span class="amount-pos" style="font-size:0.8rem;margin-right:8px">+${fmt(totInc)}</span>`:''}${totExp>0?`<span class="amount-neg" style="font-size:0.8rem">-${fmt(totExp)}</span>`:''}</td>
+    ${showBalance?'<td></td>':''}<td></td>
+  </tr></tfoot></table></div>`;
+}
+
+// ─── Editar movimiento ──────────────────────────────────────────────────────
+let editingMovId = null;
+let editingMovType = 'gasto';
+
+function openEditMov(id) {
+  const m = movs.find(x => x.id === id);
+  if (!m) return;
+  editingMovId = id;
+  editingMovType = m.type;
+
+  // Rellenar selects
+  const catSel = document.getElementById('edit-cat');
+  const accSel = document.getElementById('edit-account');
+  catSel.innerHTML = cats.filter(c => c.type === editingMovType).map(c => `<option value="${c.id}">${c.emoji} ${c.name}</option>`).join('');
+  accSel.innerHTML = accounts.map(a => `<option value="${a.id}">${a.emoji} ${a.name}</option>`).join('');
+
+  document.getElementById('edit-desc').value   = m.desc;
+  document.getElementById('edit-amount').value = m.amount;
+  document.getElementById('edit-date').value   = m.date;
+  document.getElementById('edit-note').value   = m.note || '';
+  if (catSel.querySelector(`option[value="${m.catId}"]`)) catSel.value = m.catId;
+  if (accSel.querySelector(`option[value="${m.accId}"]`)) accSel.value = m.accId;
+
+  // Estilo botones tipo
+  setEditType(m.type);
+  document.getElementById('modal-edit-mov').classList.add('open');
+}
+
+function setEditType(t) {
+  editingMovType = t;
+  document.getElementById('edit-btn-exp').className = t==='gasto' ? 'active-exp' : '';
+  document.getElementById('edit-btn-inc').className = t==='ingreso' ? 'active-inc' : '';
+  const catSel = document.getElementById('edit-cat');
+  const prev = catSel.value;
+  catSel.innerHTML = cats.filter(c => c.type === t).map(c => `<option value="${c.id}">${c.emoji} ${c.name}</option>`).join('');
+  if (catSel.querySelector(`option[value="${prev}"]`)) catSel.value = prev;
+}
+
+function closeEditModal() {
+  document.getElementById('modal-edit-mov').classList.remove('open');
+  editingMovId = null;
+}
+
+async function saveEditMov() {
+  const desc   = document.getElementById('edit-desc').value.trim();
+  const amount = parseFloat(document.getElementById('edit-amount').value);
+  const catId  = document.getElementById('edit-cat').value;
+  const accId  = document.getElementById('edit-account').value;
+  const date   = document.getElementById('edit-date').value;
+  const note   = document.getElementById('edit-note').value.trim();
+  if (!desc)               { showToast('⚠️ Ingresa una descripción.'); return; }
+  if (!amount || amount<=0){ showToast('⚠️ Monto inválido.'); return; }
+  if (!date)               { showToast('⚠️ Selecciona una fecha.'); return; }
+
+  const idx = movs.findIndex(m => m.id === editingMovId);
+  if (idx < 0) { closeEditModal(); return; }
+  movs[idx] = { ...movs[idx], type: editingMovType, desc, amount, catId, accId, date, note };
+  lsSave('fp2_movs', movs);
+  closeEditModal();
+  renderMovimientos();
+  showToast('✅ Movimiento actualizado');
+  if (scriptUrl) pushMov(movs[idx]).catch(()=>{});
 }
 
 function confirmDeleteMov(id, desc) {
@@ -879,6 +1012,7 @@ updateMonthLabel();
 refreshAllSelects();
 renderDashboard();
 document.getElementById('modal-del').addEventListener('click', e => { if(e.target===e.currentTarget) closeModal(); });
+document.getElementById('modal-edit-mov').addEventListener('click', e => { if(e.target===e.currentTarget) closeEditModal(); });
 // Auto-sync on load if URL is configured
 if (scriptUrl) syncNow();
 </script>
