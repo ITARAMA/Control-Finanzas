@@ -1,4 +1,5 @@
-[Uploading index.html…]()
+[index.html](https://github.com/user-attachments/files/35893581/index.html)
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -770,16 +771,18 @@ function renderMovimientos() {
     return true;
   }).sort((a,b)=>new Date(b.date)-new Date(a.date) || a.id.localeCompare(b.id));
 
-  // Balance acumulado de CC Richi (a1): calcula desde el inicio de los datos
-  const CC_ID = 'a1';
-  const allCC = movs
-    .filter(m => m.accId === CC_ID)
-    .sort((a,b) => new Date(a.date)-new Date(b.date) || a.id.localeCompare(b.id));
+  // Balance acumulado por cuenta: calcula desde el inicio de los datos para todas las cuentas
   const balanceMap = {};
-  let running = 0;
-  allCC.forEach(m => {
-    running += m.type === 'ingreso' ? Number(m.amount) : -Number(m.amount);
-    balanceMap[m.id] = running;
+  const accIds = [...new Set(movs.map(m => m.accId).filter(Boolean))];
+  accIds.forEach(accId => {
+    const accMovs = movs
+      .filter(m => m.accId === accId)
+      .sort((a,b) => new Date(a.date)-new Date(b.date) || a.id.localeCompare(b.id));
+    let running = 0;
+    accMovs.forEach(m => {
+      running += m.type === 'ingreso' ? Number(m.amount) : -Number(m.amount);
+      balanceMap[m.id] = running;
+    });
   });
 
   const totExp = filtered.filter(m=>m.type==='gasto').reduce((s,m)=>s+Number(m.amount),0);
@@ -787,20 +790,16 @@ function renderMovimientos() {
   const el = document.getElementById('mov-table');
   if (!filtered.length) { el.innerHTML = '<div class="empty-state">Sin movimientos para mostrar.</div>'; return; }
 
-  // Mostrar columna balance sólo si algún mov filtrado es de CC Richi
-  const showBalance = filtered.some(m => m.accId === CC_ID);
-
   el.innerHTML = `<div class="mov-table"><table><thead><tr>
-    <th>Fecha</th><th>Descripción</th><th>Categoría</th><th>Cuenta</th><th>Nota</th><th style="text-align:right">Monto</th>${showBalance?'<th style="text-align:right">Saldo CC</th>':''}<th></th>
+    <th>Fecha</th><th>Descripción</th><th>Categoría</th><th>Cuenta</th><th>Nota</th><th style="text-align:right">Monto</th><th style="text-align:right">Saldo</th><th></th>
   </tr></thead><tbody>` + filtered.map(m => {
     const c=getCat(m.catId); const a=getAcc(m.accId);
     const d=new Date(m.date+'T00:00:00').toLocaleDateString('es-CL',{day:'2-digit',month:'2-digit',year:'2-digit'});
     const isInc = m.type==='ingreso';
-    const balCell = showBalance
-      ? (m.accId === CC_ID && balanceMap[m.id] !== undefined
-          ? `<td style="text-align:right"><span class="balance-cell ${balanceMap[m.id]>=0?'balance-pos':'balance-neg'}">${fmt(balanceMap[m.id])}</span></td>`
-          : '<td></td>')
-      : '';
+    const bal = balanceMap[m.id];
+    const balCell = bal !== undefined
+      ? `<td style="text-align:right"><span class="balance-cell ${bal>=0?'balance-pos':'balance-neg'}">${fmt(bal)}</span></td>`
+      : '<td style="text-align:right;color:var(--muted);font-size:0.78rem">—</td>';
     return `<tr>
       <td style="color:var(--muted);font-size:0.8rem">${d}</td>
       <td>${m.desc}</td>
@@ -811,13 +810,13 @@ function renderMovimientos() {
       ${balCell}
       <td style="display:flex;gap:2px">
         <button class="btn-edit" onclick="openEditMov('${m.id}')">✏️</button>
-        <button class="btn-del" onclick="confirmDeleteMov('${m.id}','${m.desc.replace(/'/g,"\\'")}')">🗑</button>
+        <button class="btn-del" onclick="confirmDeleteMov('${m.id}','${m.desc.replace(/'/g,"\'")}')">🗑</button>
       </td>
     </tr>`;
   }).join('') + `</tbody><tfoot><tr style="border-top:2px solid var(--border)">
-    <td colspan="${showBalance?6:5}" style="padding:10px 12px;font-size:0.8rem;color:var(--muted)">Total filtrado</td>
+    <td colspan="6" style="padding:10px 12px;font-size:0.8rem;color:var(--muted)">Total filtrado</td>
     <td style="text-align:right;padding:10px 12px">${totInc>0?`<span class="amount-pos" style="font-size:0.8rem;margin-right:8px">+${fmt(totInc)}</span>`:''}${totExp>0?`<span class="amount-neg" style="font-size:0.8rem">-${fmt(totExp)}</span>`:''}</td>
-    ${showBalance?'<td></td>':''}<td></td>
+    <td></td><td></td>
   </tr></tfoot></table></div>`;
 }
 
