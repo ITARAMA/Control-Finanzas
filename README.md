@@ -1,4 +1,5 @@
-[Control de Finanzas Personales.html](https://github.com/user-attachments/files/35891372/Control.de.Finanzas.Personales.html)
+[Control de Finanzas Personales.html](https://github.com/user-attachments/files/35892441/Control.de.Finanzas.Personales.html)
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -489,6 +490,22 @@ function gasGet(action) {
 }
 
 // ─── Sync button ────────────────────────────────────────────────────────────
+function normalizeMov(m) {
+  // Asegura que cada campo tenga el tipo correcto aunque venga del Sheet como string
+  return {
+    id:      String(m.id      || m.ID      || 'm_' + Math.random().toString(36).slice(2)),
+    type:    String(m.type    || m.Tipo    || m.tipo    || 'gasto').toLowerCase().trim(),
+    desc:    String(m.desc    || m.Desc    || m.descripcion || m.Descripcion || ''),
+    amount:  Math.abs(Number( m.amount  || m.Amount  || m.monto    || m.Monto    || 0)),
+    catId:   String(m.catId   || m.CatId   || m.catid   || ''),
+    catName: String(m.catName || m.CatName || m.catname || m.categoria || ''),
+    accId:   String(m.accId   || m.AccId   || m.accid   || ''),
+    accName: String(m.accName || m.AccName || m.accname || m.cuenta || ''),
+    date:    String(m.date    || m.Date    || m.fecha    || '').trim(),
+    note:    String(m.note    || m.Note    || m.nota     || ''),
+  };
+}
+
 async function syncNow() {
   if (!scriptUrl) { showTab('config'); return; }
   const btn = document.getElementById('sync-btn');
@@ -496,24 +513,26 @@ async function syncNow() {
   try {
     const data = await gasGet('getAll');
     if (data && !data.error) {
-      if (data.categorias  && data.categorias.length)  { cats     = data.categorias;  lsSave('fp2_cats', cats); }
-      if (data.cuentas     && data.cuentas.length)     { accounts = data.cuentas;     lsSave('fp2_accs', accounts); }
+      let changed = false;
+      if (data.categorias  && data.categorias.length)  { cats     = data.categorias;  lsSave('fp2_cats', cats);     changed = true; }
+      if (data.cuentas     && data.cuentas.length)     { accounts = data.cuentas;     lsSave('fp2_accs', accounts); changed = true; }
       if (data.movimientos && data.movimientos.length) {
-        // Parse amounts as numbers
-        movs = data.movimientos.map(m => ({...m, amount: Number(m.amount)}));
+        movs = data.movimientos.map(normalizeMov).filter(m => m.desc && m.amount > 0);
         lsSave('fp2_movs', movs);
+        changed = true;
       }
       btn.className = 'sync-btn ok'; btn.textContent = '✅ Synced';
-      showToast('✅ Datos actualizados desde Sheet');
-      refreshView();
+      showToast(`✅ Sync OK — ${movs.length} movimientos`);
+      if (changed) refreshView();
     } else {
-      throw new Error(data?.error || 'Sin respuesta');
+      throw new Error(data?.error || 'Sin respuesta válida del Sheet');
     }
   } catch(e) {
     btn.className = 'sync-btn err'; btn.textContent = '❌ Error';
     showToast('❌ Error de sync: ' + e.message);
+    console.error('syncNow error:', e);
   }
-  setTimeout(() => { btn.className='sync-btn'; btn.innerHTML='🔄 Sync'; }, 3000);
+  setTimeout(() => { btn.className='sync-btn'; btn.innerHTML='🔄 Sync'; }, 4000);
 }
 
 // ─── Auto-push on write ─────────────────────────────────────────────────────
@@ -544,14 +563,25 @@ async function pushAllToSheet() {
 
 async function pullAllFromSheet() {
   if (!scriptUrl) { showToast('Primero configura la URL del script'); return; }
-  log('Descargando datos del Sheet…');
-  const data = await gasGet('getAll');
-  if (!data || data.error) { log('❌ Error: ' + (data?.error||'Sin respuesta')); return; }
-  if (data.categorias?.length)  { cats     = data.categorias;  lsSave('fp2_cats', cats); }
-  if (data.cuentas?.length)     { accounts = data.cuentas;     lsSave('fp2_accs', accounts); }
-  if (data.movimientos?.length) { movs = data.movimientos.map(m=>({...m,amount:Number(m.amount)})); lsSave('fp2_movs', movs); }
-  log('✅ Descarga completa. Recarga la página si necesario.');
-  refreshView();
+  log('⏳ Descargando datos del Sheet…');
+  try {
+    const data = await gasGet('getAll');
+    if (!data || data.error) { log('❌ Error: ' + (data?.error||'Sin respuesta')); return; }
+    let n = 0;
+    if (data.categorias?.length)  { cats     = data.categorias;  lsSave('fp2_cats', cats); }
+    if (data.cuentas?.length)     { accounts = data.cuentas;     lsSave('fp2_accs', accounts); }
+    if (data.movimientos?.length) {
+      movs = data.movimientos.map(normalizeMov).filter(m => m.desc && m.amount > 0);
+      lsSave('fp2_movs', movs);
+      n = movs.length;
+    }
+    log(`✅ Descarga completa — ${n} movimientos, ${cats.length} categorías, ${accounts.length} cuentas.`);
+    refreshView();
+    showToast(`✅ ${n} movimientos cargados del Sheet`);
+  } catch(e) {
+    log('❌ Error: ' + e.message);
+    console.error('pullAllFromSheet:', e);
+  }
 }
 
 function log(msg) {
