@@ -1,5 +1,4 @@
-[Control de Finanzas Personales.html](https://github.com/user-attachments/files/35892441/Control.de.Finanzas.Personales.html)
-
+[Uploading index.html…]()
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -772,7 +771,6 @@ function renderMovimientos() {
   }).sort((a,b)=>new Date(b.date)-new Date(a.date) || a.id.localeCompare(b.id));
 
   // Balance acumulado de CC Richi (a1): calcula desde el inicio de los datos
-  // Ordenar todos los movs de CC Richi por fecha asc para acumular
   const CC_ID = 'a1';
   const allCC = movs
     .filter(m => m.accId === CC_ID)
@@ -846,7 +844,6 @@ function openEditMov(id) {
   if (catSel.querySelector(`option[value="${m.catId}"]`)) catSel.value = m.catId;
   if (accSel.querySelector(`option[value="${m.accId}"]`)) accSel.value = m.accId;
 
-  // Estilo botones tipo
   setEditType(m.type);
   document.getElementById('modal-edit-mov').classList.add('open');
 }
@@ -1046,4 +1043,5 @@ document.getElementById('modal-edit-mov').addEventListener('click', e => { if(e.
 // Auto-sync on load if URL is configured
 if (scriptUrl) syncNow();
 </script>
+</body>
 </html>
